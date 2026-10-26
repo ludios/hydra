@@ -554,9 +554,9 @@ impl Queues {
                         );
                     }
                 }
-                queue.set_nr_runnable_waiting(nr_waiting);
-                queue.set_nr_runnable_disabled(nr_disabled);
             }
+            queue.set_nr_runnable_waiting(nr_waiting);
+            queue.set_nr_runnable_disabled(nr_disabled);
         }
         (nr_steps_waiting_all_queues, next_retry)
     }
