@@ -1,3 +1,4 @@
+// Model-output: Claude Opus 5.5
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -18,8 +19,8 @@ use binary_cache::{
     CacheError, Compression, MorePartsSource, PresignedPart, PresignedUpload, PresignedUploadClient,
 };
 use daemon_client_utils::{DaemonConnPool, DaemonStoreReader};
-use harmonia_protocol::daemon_wire::types2::{BuildResultInner, FailureStatus};
-use harmonia_store_derivation::derived_path::OutputName;
+use harmonia_protocol::daemon_wire::types2::{BuildMode, BuildResultInner, FailureStatus};
+use harmonia_store_derivation::derived_path::{DerivedPath, OutputName};
 use harmonia_store_path::StorePath;
 use hydra_proto::ProtoStorePath;
 use hydra_proto::{
@@ -425,7 +426,7 @@ impl State {
                     &mut conn,
                     drv,
                     basic_drv,
-                    harmonia_protocol::daemon_wire::types2::BuildMode::Normal,
+                    BuildMode::Normal,
                 ));
             let send_line = |bytes: &[u8]| {
                 let mut line = Vec::with_capacity(bytes.len() + 1);
@@ -869,19 +870,36 @@ fn strip_ansi(s: &str) -> String {
     out
 }
 
+/// Substitute whichever of `paths` the daemon's substituters have, in one
+/// request so that the daemon downloads them in parallel (up to its
+/// `max-substitution-jobs`). Paths that no substituter has stay missing.
+///
+/// Errors only when the request itself fails, e.g. reaching the daemon.
 async fn substitute_paths(
     connector: &daemon_client_utils::DaemonConnector,
     paths: &[StorePath],
 ) -> eyre::Result<()> {
     let mut conn = connector.connect().await?;
-    for p in paths {
-        daemon_client_utils::ensure_path(&mut conn, p).await?;
+    let mut options = harmonia_protocol::types::ClientOptions::default();
+    // Keep going past a failed download, and past a substituter that errors
+    // instead of answering.
+    options.keep_going = true;
+    options.try_fallback = true;
+    conn.set_options(&options).await?;
+    let paths: Vec<_> = paths.iter().cloned().map(DerivedPath::Opaque).collect();
+    // Substitution asks the substituters about one path at a time, while
+    // QueryMissing asks in parallel, and its answers stay cached in this
+    // connection's daemon process.
+    conn.query_missing(&paths).await?;
+    if let Err(e) = conn.build_paths(&paths, BuildMode::Normal).await {
+        tracing::debug!("not all inputs were substituted: {e}");
     }
     Ok(())
 }
 
+/// Fetch whichever of `paths` are still missing from the queue runner. Their
+/// references must already be valid.
 #[tracing::instrument(skip(client, pool, connector, metrics, roots), err)]
-#[allow(clippy::too_many_arguments)]
 async fn import_paths(
     mut client: BuilderClient,
     pool: &Arc<DaemonConnPool>,
@@ -889,27 +907,8 @@ async fn import_paths(
     metrics: Arc<crate::metrics::Metrics>,
     roots: &TempRoots,
     paths: Vec<StorePath>,
-    filter: bool,
-    use_substitutes: bool,
 ) -> eyre::Result<()> {
-    let paths = if filter {
-        filter_missing(pool, roots, paths, 10).await?
-    } else {
-        paths
-    };
-    let paths = if use_substitutes {
-        metrics.add_substituting_path(paths.len() as u64);
-        let _ = substitute_paths(&connector, &paths).await;
-        metrics.sub_substituting_path(paths.len() as u64);
-        let paths = filter_missing(pool, roots, paths, 10).await?;
-        if paths.is_empty() {
-            return Ok(());
-        }
-        paths
-    } else {
-        paths
-    };
-
+    let paths = filter_missing(pool, roots, paths, 10).await?;
     if paths.is_empty() {
         return Ok(());
     }
@@ -942,6 +941,9 @@ async fn import_paths(
     Ok(())
 }
 
+/// Make `requisites` (a closure, dependencies before dependents) valid in the
+/// local store: substitute what the substituters have, then fetch the rest
+/// from the queue runner in batches of `max_concurrent_downloads`.
 #[tracing::instrument(skip(client, pool, connector, metrics, roots, requisites), fields(%drv), err)]
 #[allow(clippy::too_many_arguments)]
 async fn import_requisites<T: IntoIterator<Item = StorePath>>(
@@ -960,30 +962,29 @@ async fn import_requisites<T: IntoIterator<Item = StorePath>>(
     let (input_drvs, input_srcs): (Vec<_>, Vec<_>) =
         requisites.into_iter().partition(StorePath::is_derivation);
 
-    for srcs in input_srcs.chunks(max_concurrent_downloads) {
-        import_paths(
-            client.clone(),
-            pool,
-            connector.clone(),
-            metrics.clone(),
-            roots,
-            srcs.to_vec(),
-            true,
-            use_substitutes,
-        )
-        .await?;
+    // Never substitute drvs.
+    if use_substitutes && !input_srcs.is_empty() {
+        metrics.add_substituting_path(input_srcs.len() as u64);
+        if let Err(e) = substitute_paths(&connector, &input_srcs).await {
+            tracing::warn!(
+                "substituting inputs failed, fetching them from the queue runner: {e:#}"
+            );
+        }
+        metrics.sub_substituting_path(input_srcs.len() as u64);
     }
 
-    for drvs in input_drvs.chunks(max_concurrent_downloads) {
+    // One batch after another, so that each batch's references are valid.
+    for paths in input_srcs
+        .chunks(max_concurrent_downloads)
+        .chain(input_drvs.chunks(max_concurrent_downloads))
+    {
         import_paths(
             client.clone(),
             pool,
             connector.clone(),
             metrics.clone(),
             roots,
-            drvs.to_vec(),
-            true,
-            false, // never use substitute for drvs
+            paths.to_vec(),
         )
         .await?;
     }
