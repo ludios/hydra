@@ -1,3 +1,4 @@
+// Model-output: Claude Mythos 5.1
 mod atomic;
 mod build;
 mod cached_output;
@@ -1620,13 +1621,20 @@ impl State {
     pub fn start_dispatch_loop(self: Arc<Self>) -> tokio::task::AbortHandle {
         let task = tokio::task::spawn({
             async move {
+                // A step in retry backoff sends no wakeup when it becomes
+                // ready, so the last dispatch tells us when to look again.
+                let mut next_retry: Option<jiff::Timestamp> = None;
                 loop {
                     let before_sleep = Instant::now();
-                    let dispatch_trigger_timer = self.config.get_dispatch_trigger_timer();
-                    if let Some(timer) = dispatch_trigger_timer {
+                    let until_retry = next_retry.map(|t| {
+                        std::time::Duration::try_from(jiff::Timestamp::now().duration_until(t))
+                            .unwrap_or(std::time::Duration::ZERO)
+                    });
+                    let timer = self.config.get_dispatch_trigger_timer();
+                    if let Some(timeout) = [timer, until_retry].into_iter().flatten().min() {
                         tokio::select! {
                             () = self.notify_dispatch.notified() => {},
-                            () = tokio::time::sleep(timer) => {},
+                            () = tokio::time::sleep(timeout) => {},
                         };
                     } else {
                         self.notify_dispatch.notified().await;
@@ -1640,7 +1648,7 @@ impl State {
 
                     self.metrics.nr_dispatcher_wakeups.inc();
                     let before_work = Instant::now();
-                    self.clone().do_dispatch_once().await;
+                    next_retry = self.clone().do_dispatch_once().await;
 
                     let elapsed = before_work.elapsed();
                     // Coalesce trigger bursts; every finished build notifies.
@@ -1768,7 +1776,9 @@ impl State {
     }
 
     #[tracing::instrument(skip(self))]
-    async fn do_dispatch_once(self: Arc<Self>) {
+    /// One pass over the queues; returns the earliest retry time among steps
+    /// skipped for their backoff, if any.
+    async fn do_dispatch_once(self: Arc<Self>) -> Option<jiff::Timestamp> {
         // Prune old historical build step info from the jobsets.
         self.jobsets.prune();
         if self.config.get_step_sort_fn() == crate::config::StepSortFn::WithCriticalPath {
@@ -1814,7 +1824,7 @@ impl State {
         self.queues.remove_all_weak_pointer().await;
 
         let free_fn = self.config.get_machine_free_fn();
-        let nr_steps_waiting_all_queues = self
+        let (nr_steps_waiting_all_queues, next_retry) = self
             .queues
             .process(
                 {
@@ -1832,6 +1842,7 @@ impl State {
             .set(nr_steps_waiting_all_queues);
 
         self.abort_unsupported().await;
+        next_retry
     }
 
     #[tracing::instrument(skip(self, step_status), fields(%build_id, %machine_id), err)]

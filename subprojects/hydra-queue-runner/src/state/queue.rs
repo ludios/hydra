@@ -1,3 +1,4 @@
+// Model-output: Claude Mythos 5.1
 use harmonia_store_path::StorePath;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -441,12 +442,15 @@ impl Queues {
         wq.ensure_queues_for_systems(systems);
     }
 
+    /// Offer every runnable step to a machine. Returns how many steps are
+    /// still waiting (the `nr_steps_waiting` metric) and the earliest retry
+    /// time among steps held back by their backoff, to wake up right then.
     pub(super) async fn process<F, C>(
         &self,
         processor: F,
         system_has_capacity: C,
         metrics: &super::metrics::PromMetrics,
-    ) -> i64
+    ) -> (i64, Option<jiff::Timestamp>)
     where
         F: AsyncFn(
             JobConstraint,
@@ -455,6 +459,7 @@ impl Queues {
     {
         let now = jiff::Timestamp::now();
         let mut nr_steps_waiting_all_queues = 0;
+        let mut next_retry: Option<jiff::Timestamp> = None;
         let queues = self.clone_inner().await;
         for (system, queue) in queues {
             let mut nr_disabled = 0;
@@ -493,6 +498,7 @@ impl Queues {
                 let after = job.step.get_after();
                 if after > now {
                     nr_disabled += 1;
+                    next_retry = Some(next_retry.map_or(after, |t| t.min(after)));
                     tracing::debug!(
                         "Can't schedule job because job is not yet ready system={system} drv={} after={after}",
                         job.step.get_drv_path(),
@@ -552,7 +558,7 @@ impl Queues {
                 queue.set_nr_runnable_disabled(nr_disabled);
             }
         }
-        nr_steps_waiting_all_queues
+        (nr_steps_waiting_all_queues, next_retry)
     }
 
     pub async fn clone_inner(&self) -> HashMap<System, Arc<BuildQueue>> {
@@ -692,5 +698,44 @@ mod tests {
         assert_eq!(inner_after.inner.len(), 2);
         assert!(inner_after.inner.contains_key("x86_64-linux"));
         assert!(inner_after.inner.contains_key("aarch64-linux"));
+    }
+
+    /// Steps held back by their retry backoff are not offered, and the
+    /// earliest of their retry times comes out so the dispatcher can wake
+    /// up right then instead of at its next periodic timer.
+    #[tokio::test]
+    async fn process_reports_earliest_retry_time() {
+        // Registers in the global prometheus registry, so only one test may
+        // construct the metrics.
+        let metrics = super::super::metrics::PromMetrics::new().unwrap();
+        let steps = super::super::Steps::new();
+        let queues = Queues::new();
+        let now = jiff::Timestamp::now();
+        let soon = now + jiff::SignedDuration::from_secs(60);
+        let later = now + jiff::SignedDuration::from_secs(600);
+        let mut jobs = Vec::new();
+        for (name, after) in [("later", later), ("soon", soon)] {
+            let drv = format!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-{name}.drv");
+            let (step, _) = steps.create(&StorePath::from_base_path(&drv).unwrap(), None, None);
+            step.set_after(after);
+            jobs.push(StepInfo::new(step));
+        }
+        queues
+            .insert_new_jobs("x86_64-linux", jobs, &now, StepSortFn::default(), &metrics)
+            .await;
+
+        let (nr_waiting, next_retry) = queues
+            .process(
+                async |_: JobConstraint| -> Result<
+                    crate::state::RealiseStepResult,
+                    crate::state::StateError,
+                > { unreachable!("a step in backoff must not be offered") },
+                |_: &str| true,
+                &metrics,
+            )
+            .await;
+
+        assert_eq!(nr_waiting, 0);
+        assert_eq!(next_retry, Some(soon));
     }
 }
