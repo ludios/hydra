@@ -1,3 +1,4 @@
+# Model-output: Claude Opus 5.5
 use warnings;
 use strict;
 
@@ -209,7 +210,8 @@ sub start_builder {
     start_nix_daemon($ctx->{builder}, $pg, "builder daemon");
 
     return $pg->spawn("builder",
-        ["hydra-builder", "--gateway-endpoint", "http://$grpc_addr"],
+        ["hydra-builder", "--gateway-endpoint", "http://$grpc_addr",
+         "--config-path", $ctx->{builder}{config_file}],
         env => {
             NIX_REMOTE    => $ctx->{builder}{nix_daemon_uri},
             NIX_CONF_DIR  => $ctx->{builder}{nix_conf_dir},

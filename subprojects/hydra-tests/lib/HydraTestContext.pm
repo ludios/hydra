@@ -1,3 +1,4 @@
+# Model-output: Claude Opus 5.5
 use strict;
 use warnings;
 
@@ -18,6 +19,7 @@ use ShortSocketDir qw(short_socket_dir);
 #
 #  * hydra_config: configuration for the Hydra processes for your test.
 #  * nix_config: text to include in the test's nix.conf
+#  * builder_config: text of hydra-builder's TOML config file
 #  * use_external_destination_store: Boolean indicating whether hydra should
 #       use a destination store different from the evaluation store.
 #       True by default.
@@ -69,6 +71,8 @@ sub new {
     $builder->{nix_store_uri} = "local?root=$builder->{root}&store=$builder->{nix_store_dir}";
     $builder->{nix_daemon_socket_path} = "$builder_sockdir/builder.sock";
     $builder->{nix_daemon_uri} = "unix://$builder->{nix_daemon_socket_path}?root=$builder->{root}&store=$builder->{nix_store_dir}";
+    $builder->{config_file} = "$dir/builder.toml";
+    write_file($builder->{config_file}, $opts{'builder_config'} // "");
 
     # Physical dirs for centralized services (queue runner, main web app, etc.)
     my $central = { root => "$dir/central" };

@@ -1,3 +1,4 @@
+# Model-output: Claude Opus 5.5
 use strict;
 use warnings;
 use Setup;
@@ -7,7 +8,6 @@ use JSON::PP;
 use LWP::UserAgent;
 use HTTP::Request;
 use File::Slurper qw(write_text);
-use NixDaemon qw(start_nix_daemon);
 use QueueRunnerContext;
 
 # hydra-builder must keep a build's imported inputs alive across a GC of the
@@ -71,17 +71,7 @@ sub builder_store {
 }
 
 my ($pg, $base_url, $grpc_addr) = start_queue_runner($ctx);
-start_nix_daemon($ctx->{builder}, $pg, "builder daemon");
-$pg->spawn("builder",
-    ["hydra-builder", "--gateway-endpoint", "http://$grpc_addr"],
-    env => {
-        NIX_REMOTE    => $ctx->{builder}{nix_daemon_uri},
-        NIX_CONF_DIR  => $ctx->{builder}{nix_conf_dir},
-        NIX_STATE_DIR => $ctx->{builder}{nix_state_dir},
-        NIX_STORE_DIR => $ctx->{builder}{nix_store_dir},
-        RUST_LOG      => "hydra_builder=debug,info",
-    },
-);
+start_builder($ctx, $grpc_addr, $pg);
 
 my $ua = LWP::UserAgent->new(timeout => 2);
 
