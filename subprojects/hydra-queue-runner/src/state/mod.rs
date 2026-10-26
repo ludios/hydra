@@ -601,7 +601,7 @@ impl State {
                         &job.path,
                         // The machine went away (disconnect or shutdown); the
                         // step itself did not fail. Record Aborted, like
-                        // clear_busy, and let the retry reschedule it.
+                        // clear_busy, and offer it again right away.
                         BuildResultState::Aborted,
                         BuildTimings::default(),
                         None,
@@ -2260,20 +2260,30 @@ impl State {
 
         if job.result.can_retry {
             let step = &item.step_info.step;
-            step.atomic_state.tries.fetch_add(1, Ordering::Relaxed);
-            let tries = step.atomic_state.tries.load(Ordering::Relaxed);
-            if tries < max_retries {
-                self.metrics.nr_retries.inc();
-                #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-                let delta = (retry_interval * retry_backoff.powf((tries - 1) as f32)) as i64;
-                tracing::info!("will retry '{drv_path}' after {delta}s");
-                step.set_after(jiff::Timestamp::now() + jiff::SignedDuration::from_secs(delta));
-                if i64::from(tries) > self.metrics.max_nr_retries.get() {
-                    self.metrics.max_nr_retries.set(i64::from(tries));
+            // A lost machine is not the step's fault: offer the step again at
+            // once and don't count a try, or builder restarts would use up
+            // max_tries on a long build.
+            let retry = if state == BuildResultState::Aborted {
+                tracing::info!("will retry '{drv_path}' at once: its machine went away");
+                true
+            } else {
+                let tries = step.atomic_state.tries.fetch_add(1, Ordering::Relaxed) + 1;
+                let retry = tries < max_retries;
+                if retry {
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+                    let delta = (retry_interval * retry_backoff.powf((tries - 1) as f32)) as i64;
+                    tracing::info!("will retry '{drv_path}' after {delta}s");
+                    step.set_after(jiff::Timestamp::now() + jiff::SignedDuration::from_secs(delta));
+                    if i64::from(tries) > self.metrics.max_nr_retries.get() {
+                        self.metrics.max_nr_retries.set(i64::from(tries));
+                    }
                 }
-
-                // Finalize the row while still owned; set_after above makes the
-                // dispatch loop skip it until the backoff elapses.
+                retry
+            };
+            if retry {
+                self.metrics.nr_retries.inc();
+                // Finalize the row while still owned; a backoff set above makes
+                // the dispatch loop skip the step until it elapses.
                 finish_build_step(
                     &self.db,
                     self.connector.store_dir(),

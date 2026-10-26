@@ -1,3 +1,4 @@
+// Model-output: Claude Mythos 5.1
 use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::sync::Arc;
@@ -159,6 +160,7 @@ impl Build {
 pub enum BuildResultState {
     /// Result reported by the builder over gRPC.
     Completed(hydra_proto::BuildResultState),
+    /// The machine went away; the step itself did not fail.
     Aborted,
     Cancelled,
 }
