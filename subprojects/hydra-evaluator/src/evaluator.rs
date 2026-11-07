@@ -113,14 +113,18 @@ impl Evaluator {
         let mut sigterm =
             tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
 
+        // A stop signal is a clean shutdown, not a failure: the C++
+        // evaluator died from it (SIG_DFL), which systemd counts as a
+        // clean stop, and exiting 1 here would instead mark the unit
+        // failed on every `systemctl stop`/restart.
         tokio::select! {
             _ = sigint.recv() => {
                 tracing::info!("received SIGINT, exiting");
-                std::process::exit(1);
+                Ok(())
             }
             _ = sigterm.recv() => {
                 tracing::info!("received SIGTERM, exiting");
-                std::process::exit(1);
+                Ok(())
             }
             _ = monitor => {
                 tracing::error!("database monitor exited unexpectedly");
