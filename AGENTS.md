@@ -86,8 +86,8 @@ When there are multiple good ways to implement something, especially involving s
 This repository is the user's fork of upstream Hydra: `origin` is NixOS/hydra, and `gh` is the fork on GitHub, ludios/hydra. The branch `prime` carries the fork's commits on top of upstream `master`. Changes should stay upstreamable:
 
 - Follow the surrounding upstream code's style.
-- In Markdown files, use semantic line breaks, as `CONTRIBUTING.md` asks.
-- Write each commit's subject line in upstream's usual Conventional Commits style, `type(scope): summary`, instead of like the samples in "Commit sizes and messages". For example:
+- In Markdown files other than this generated one, use semantic line breaks, as `CONTRIBUTING.md` asks.
+- Write each commit's subject line in upstream's usual Conventional Commits style, `type(scope): summary` (the `(scope)` is optional), instead of like the samples in "Commit sizes and messages". For example:
 
 		fix(queue-runner): re-queue a lost machine's steps without a backoff
 		tests: check that the builder substitutes its inputs in one request
@@ -98,12 +98,12 @@ This repository is the user's fork of upstream Hydra: `origin` is NixOS/hydra, a
 Run the checks in `nix develop`, which has the Rust toolchain that `flake.lock` pins and CI uses. Don't run them with the default `cargo` on this machine: it is Rust nightly, whose newer lints and compiler changes can fail checks that pass in CI. (Don't add a `rust-toolchain.toml` either: rustup's stable is not nixpkgs' rustc, and the `cargo` wrapper passes `-Z` flags, which stable rejects.)
 
 	nix fmt
-	nix develop -c cargo clippy --workspace --all-targets -- -D warnings
+	nix develop -c cargo clippy --workspace --all-targets --all-features -- -D warnings
 	nix develop -c cargo nextest run --workspace
 
-`nix fmt` (treefmt) reformats files in place, so commit its changes to your files. The database tests start their own Postgres.
+`nix fmt` (treefmt) reformats files in place, so commit its changes to your files. The clippy command is what CI's `clippyAll` check runs. The database tests start their own Postgres.
 
-After adding or changing an `sqlx::query!`, regenerate the query cache in `.sqlx/` with `nix develop -c ./sqlx-prepare.sh`, and commit the cache with the change.
+After adding or changing a query that sqlx checks at compile time (`sqlx::query!` and the other `query*!` macros), regenerate the query cache in `.sqlx/` with `nix develop -c ./sqlx-prepare.sh`, and commit the cache with the change.
 
 For changes to the Perl code, run the Perl tests and perlcritic as `README.md`'s "Checking your patches" describes.
 
