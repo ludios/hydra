@@ -109,23 +109,13 @@ impl Evaluator {
             })
         };
 
-        let mut sigint = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
-        let mut sigterm =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-
-        // A stop signal is a clean shutdown, not a failure: the C++
-        // evaluator died from it (SIG_DFL), which systemd counts as a
-        // clean stop, and exiting 1 here would instead mark the unit
-        // failed on every `systemctl stop`/restart.
+        // SIGINT and SIGTERM are not handled, so they kill the process at
+        // once, as in the C++ evaluator: systemd counts that as a clean
+        // stop, and an interrupted eval-one run does not report success.
+        // Its child processes, such as `nix-eval-jobs`, get the signal too
+        // when systemd stops the unit (they are in its cgroup) or on a
+        // terminal's Ctrl-C (they are in its foreground process group).
         tokio::select! {
-            _ = sigint.recv() => {
-                tracing::info!("received SIGINT, exiting");
-                Ok(())
-            }
-            _ = sigterm.recv() => {
-                tracing::info!("received SIGTERM, exiting");
-                Ok(())
-            }
             _ = monitor => {
                 tracing::error!("database monitor exited unexpectedly");
                 std::process::exit(1);
