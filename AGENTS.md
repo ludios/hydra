@@ -14,6 +14,8 @@ Welcome. Before starting or resuming work, check what `hostname` outputs.
 - If it ends in "clank", run whatever commands you need.
 - Otherwise, stop and ask the user to edit this file.
 
+If this machine is too overloaded for benchmarks, ssh into `aclank`.
+
 # Environment
 
 All thinking is hidden from the user, so if you find anything they may wish to know about, please write to the output.
@@ -42,7 +44,7 @@ Use `rg` in various ways until you know you need the rest of the file.
 
 If you're Claude and are spending a lot of time in hairy / complex code, ask Astra for help, with `run_in_background` (Astra can take several minutes):
 
-	codex exec -c model="gpt-6-astra" -c model_reasoning_effort="xhigh" -s read-only - 2> LOG_FILE <<'EOF'
+	codex exec -c model="gpt-6.2-astra" -c model_reasoning_effort="xhigh" -s read-only - 2> LOG_FILE <<'EOF'
 	PROMPT
 	EOF
 
@@ -139,6 +141,8 @@ When small commits are too hard with e.g. the build still working, larger commit
 
 **Use the imperative mood in the subject line**. Do not end the subject line with a period. Wrap the body at 72 characters, generally.
 
+Commit IDs written to a file, commit message, or chat must have >= 12 chars to avoid ambiguity later.
+
 Sample subject line:
 
 	Don't insert a file and rollback a transaction just to get the id
@@ -158,21 +162,21 @@ Automatically commit your changes with this commit template:
 
 	Subject line
 
-	A longer description or explanation of why/what is changing, when it is genuinely helpful.
+	Only if needed: a longer description of the change being made, esp. why. Never _start_ a paragraph writing about the prior state of the code here, except where it is very needed; in those cases be very explicit with e.g. "Previously, "
 
-	Model-output: model name e.g. Claude Mythos 5.1
+	Model-output: model name e.g. Claude Mythos 5.2
 
 	Session-file: ~/.claude/projects/[...]/[...].jsonl
 
 # Code review after each commit
 
-After each commit made, get it reviewed by Codex and by Claude, all at xhigh reasoning, by running this in the repository, in one Bash call with `run_in_background` (the reviews can take many minutes):
+After each commit made, get it reviewed by Codex and by Claude, at xhigh reasoning effort (but Claude's fallback model at a lower effort), by running this in the repository, in one Bash call with `run_in_background` (the reviews can take many minutes):
 
 	review-commits <sha>
 
 If you made several commits, ensure reviews cover them all: either run `review-commits <sha>` once for each commit, or review the whole batch at once with `review-commits <sha before your first commit>..<sha of your last commit>`.
 
-`review-commits` runs the reviewers in a `git clone --shared` of the repository, saves each review to ~/.ai-code-reviews/{model}/{full sha, or full range}, and prints every review. Once every reviewer has exited, it deletes the clone, and exits with status 1 if any reviewer failed.
+`review-commits` runs the reviewers in a `git clone --shared` of the repository, saves each review in ~/.ai-code-reviews, and prints every review, each under a line with the path of its file. Once every reviewer has exited, it deletes the clone, and exits with status 1 if any reviewer failed.
 
 Notes:
 
