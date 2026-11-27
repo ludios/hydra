@@ -59,22 +59,32 @@ subtest "static files" => sub {
     is($png->header('Content-Encoding'), undef, "An image, which is compressed already, is left alone");
 };
 
-subtest "the ETag of a static file" => sub {
+subtest "the ETags of a static file" => sub {
     my $url = '/static/css/hydra.css';
+    my $etag = request(GET $url)->header('ETag');
+    like($etag, qr{^"}, "The uncompressed stylesheet has a strong ETag");
+
     my $gzipped = request(GET $url, 'Accept-Encoding' => 'gzip');
     is($gzipped->header('Content-Encoding'), 'gzip', "The stylesheet is gzip-compressed");
-    my $etag = $gzipped->header('ETag');
-    like($etag, qr{^W/"}, "Its ETag is weak, as the compressed bytes are not the file's");
-    is(request(GET $url)->header('ETag'), $etag, "The uncompressed stylesheet has the same ETag");
+    my $gzippedEtag = $gzipped->header('ETag');
+    like($gzippedEtag, qr{^W/"}, "The gzipped stylesheet's ETag is weak, as its bytes change");
+    isnt($gzippedEtag =~ s{^W/}{}r, $etag, "The gzipped stylesheet's ETag differs from the uncompressed one's");
 
-    my $notModified = request(GET $url, 'Accept-Encoding' => 'gzip', 'If-None-Match' => $etag);
-    is($notModified->code, 304, "A client that sends the ETag back is told that the stylesheet is unchanged");
-    is($notModified->header('ETag'), $etag, "The 304 response has the same ETag");
+    my $notModified = request(GET $url, 'Accept-Encoding' => 'gzip', 'If-None-Match' => $gzippedEtag);
+    is($notModified->code, 304, "A client that sends the gzipped stylesheet's ETag back is told that it is unchanged");
+    is($notModified->header('ETag'), $gzippedEtag, "The 304 response has the gzipped stylesheet's ETag");
 
-    (my $strongEtag = $etag) =~ s{^W/}{};
-    is(request(GET $url, 'If-None-Match' => $strongEtag)->code, 304, "So is a client that has the strong ETag sent before");
+    $notModified = request(GET $url, 'If-None-Match' => $etag);
+    is($notModified->code, 304, "So is a client that sends the uncompressed stylesheet's ETag back");
+    is($notModified->header('ETag'), $etag, "The 304 response has the uncompressed stylesheet's ETag");
 
-    is(request(GET $url, 'If-None-Match' => 'W/"0-0-0"')->code, 200, "A client that has another ETag gets the stylesheet");
+    my $refused = request(GET $url, 'If-None-Match' => $gzippedEtag);
+    is($refused->code, 200, "A client that refuses gzip and sends the gzipped stylesheet's ETag gets the stylesheet");
+    is($refused->header('Content-Encoding'), undef, "The stylesheet is not compressed");
+
+    is(request(GET $url, 'If-None-Match' => 'W/"0-0-0-gzip"', 'Accept-Encoding' => 'gzip')->code, 200, "A client that has another ETag gets the stylesheet");
+
+    like(request(GET '/static/images/cancelled_16.png', 'Accept-Encoding' => 'gzip')->header('ETag'), qr{^"}, "An image, which isn't compressed, keeps its strong ETag");
 };
 
 done_testing;
