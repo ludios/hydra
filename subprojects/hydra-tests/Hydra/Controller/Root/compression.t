@@ -21,6 +21,23 @@ subtest "a page for a client that accepts gzip" => sub {
     is($gzipped->decoded_content, $plain->decoded_content, "The body decompresses to the page");
 };
 
+subtest "a page for a client that refuses gzip" => sub {
+    foreach my $acceptEncoding ('gzip;q=0', 'gzip ; Q=0.000, deflate', 'deflate', 'identity') {
+        my $response = request(GET '/', 'Accept-Encoding' => $acceptEncoding);
+        ok($response->is_success, "Getting / with Accept-Encoding: $acceptEncoding");
+        is($response->header('Content-Encoding'), undef, "The page is not compressed");
+        like($response->header('Vary'), qr/\bAccept-Encoding\b/, "Caches are told that the page varies by Accept-Encoding");
+    }
+};
+
+subtest "a page for a client that gives gzip a low weight" => sub {
+    foreach my $acceptEncoding ('gzip;q=0.001', 'br, gzip;q=0.5, deflate') {
+        my $response = request(GET '/', 'Accept-Encoding' => $acceptEncoding);
+        ok($response->is_success, "Getting / with Accept-Encoding: $acceptEncoding");
+        is($response->header('Content-Encoding'), 'gzip', "The page is gzip-compressed");
+    }
+};
+
 subtest "a HEAD request from a client that accepts gzip" => sub {
     my $head = request(HEAD '/', 'Accept-Encoding' => 'gzip');
     ok($head->is_success, "HEAD / with Accept-Encoding: gzip");

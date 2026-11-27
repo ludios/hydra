@@ -35,12 +35,12 @@ __PACKAGE__->config(
     # takes several round trips to arrive on a new connection, while TCP slow
     # start opens the congestion window.
     #
-    # Catalyst applies its own Head middleware inside these, where Deflater
-    # turns the body that it emptied into an empty gzip stream, so another
-    # Head goes outside Deflater.
+    # Catalyst applies its own Head middleware inside these, where Gzip turns
+    # the body that it emptied into an empty gzip stream, so another Head goes
+    # outside Gzip.
     psgi_middleware => [
         'Head',
-        Deflater => {
+        '+Hydra::Middleware::Gzip' => {
             content_type => [qw(
                 application/javascript
                 application/json
