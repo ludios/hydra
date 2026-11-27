@@ -4,10 +4,10 @@ use namespace::autoclean;
 
 extends 'CatalystX::Script::Server::Starman';
 
-# Starman closes a connection that has been idle for 1 second, so nearly
-# every click on a link pays for a new TCP handshake. A worker serves
-# nothing else while it waits on an idle connection, though, so a busy
-# instance may need a shorter timeout.
+# Starman's default is to close a connection that has been idle for 1
+# second, which makes most clicks on a link pay for a new TCP handshake.
+# A worker serves nothing else while it waits on an idle connection,
+# though, so a busy instance may need a shorter timeout than ours.
 has keepalive_timeout => (
     isa => 'Int',
     is => 'ro',
