@@ -66,6 +66,10 @@ subtest "Test downloading build products (regression test for #1520)" => sub {
         # Check that we get actual content
         ok(length($response->content) > 0, "Should receive file content");
         is($response->content, "Hello\n", "Should get expected content");
+
+        my $gzip_response = request(GET $download_url, 'Accept-Encoding' => 'gzip');
+        is($gzip_response->header('Content-Encoding'), undef, "A build product is not compressed");
+        is($gzip_response->content, "Hello\n", "Should get expected content when the client accepts gzip");
     }
 };
 

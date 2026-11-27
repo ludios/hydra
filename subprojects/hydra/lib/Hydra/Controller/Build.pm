@@ -224,6 +224,10 @@ sub serveFile {
         # XSS hole.
         $c->response->header('Content-Security-Policy' => 'sandbox allow-scripts');
 
+        # A file of a type we don't know is served as text/plain, and it may
+        # be a disk image of many gigabytes, so don't compress build products.
+        $c->request->env->{'plack.skip-deflater'} = 1;
+
         $c->stash->{'plain'} = { data => readIntoSocket(cmd => [program("nix"), "--experimental-features", "nix-command",
                                                       "store", "cat", "--store", getStoreUri(), "$path"]) };
 
