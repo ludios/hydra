@@ -21,10 +21,21 @@ subtest "a page for a client that accepts gzip" => sub {
     is($gzipped->decoded_content, $plain->decoded_content, "The body decompresses to the page");
 };
 
+subtest "a HEAD request from a client that accepts gzip" => sub {
+    my $head = request(HEAD '/', 'Accept-Encoding' => 'gzip');
+    ok($head->is_success, "HEAD / with Accept-Encoding: gzip");
+    is($head->header('Content-Encoding'), 'gzip', "The headers are those of the compressed page");
+    is($head->content, '', "No body follows the headers");
+};
+
 subtest "static files" => sub {
     my $css = request(GET '/static/css/hydra.css', 'Accept-Encoding' => 'gzip');
     ok($css->is_success, "Getting a stylesheet");
     is($css->header('Content-Encoding'), 'gzip', "A stylesheet is gzip-compressed");
+
+    my $js = request(GET '/static/js/common.js', 'Accept-Encoding' => 'gzip');
+    ok($js->is_success, "Getting a script");
+    is($js->header('Content-Encoding'), 'gzip', "A script is gzip-compressed");
 
     my $png = request(GET '/static/images/cancelled_16.png', 'Accept-Encoding' => 'gzip');
     ok($png->is_success, "Getting an image");

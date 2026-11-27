@@ -34,13 +34,19 @@ __PACKAGE__->config(
     # clients that accept it. Without this, a page of a few dozen kilobytes
     # takes several round trips to arrive on a new connection, while TCP slow
     # start opens the congestion window.
+    #
+    # Catalyst applies its own Head middleware inside these, where Deflater
+    # turns the body that it emptied into an empty gzip stream, so another
+    # Head goes outside Deflater.
     psgi_middleware => [
+        'Head',
         Deflater => {
             content_type => [qw(
                 application/javascript
                 application/json
                 text/css
                 text/html
+                text/javascript
                 text/plain
             )],
         },
