@@ -119,19 +119,22 @@ sub searchBuildsAndEvalsForJobset {
     my $nrBuilds = 0;
 
     foreach my $eval (@evals) {
+        # The jobs tab can fetch up to 10000 builds here, so skip making a
+        # row object for each.
         my @allBuilds = $eval->builds->search(
             $condition,
-            { columns => ['id', 'job', 'finished', 'buildstatus'] }
+            { columns => ['id', 'job', 'finished', 'buildstatus'],
+              result_class => 'DBIx::Class::ResultClass::HashRefInflator' }
         );
 
         foreach my $build (@allBuilds) {
-            my $jobName = $build->get_column('job');
+            my $jobName = $build->{job};
 
             $evals->{$eval->id}->{timestamp} = $eval->timestamp;
             $evals->{$eval->id}->{builds}->{$jobName} = {
-                id => $build->id,
-                finished => $build->finished,
-                buildstatus => $build->buildstatus
+                id => $build->{id},
+                finished => $build->{finished},
+                buildstatus => $build->{buildstatus}
             };
             $builds{$jobName} = 1;
             $nrBuilds++;
