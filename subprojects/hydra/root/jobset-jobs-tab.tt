@@ -18,7 +18,7 @@
     if ($('#active-toggle').hasClass('active')) filter += '&amp;showInactive=1';
     $('#tabs-jobs').load("[% c.uri_for('/jobset' project.name jobset.name "jobs-tab") %]", filter, function(response, status, xhr) {
       if (status == "error") {
-        $('#[% tabName %]').html("<div class='alert alert-error'>Error loading tab: " + xhr.status + " " + xhr.statusText + "</div>");
+        $('#tabs-jobs').html("<div class='alert alert-error'>Error loading tab: " + xhr.status + " " + xhr.statusText + "</div>");
       }
     });
   };
