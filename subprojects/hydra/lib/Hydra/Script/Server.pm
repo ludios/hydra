@@ -4,6 +4,22 @@ use namespace::autoclean;
 
 extends 'CatalystX::Script::Server::Starman';
 
+# Starman closes a connection that has been idle for 1 second, so nearly
+# every click on a link pays for a new TCP handshake. A worker serves
+# nothing else while it waits on an idle connection, though, so a busy
+# instance may need a shorter timeout.
+has keepalive_timeout => (
+    isa => 'Int',
+    is => 'ro',
+    default => 10,
+    documentation => 'Seconds to keep an idle connection open (defaults to 10)',
+);
+
+around _plack_loader_args => sub {
+    my ($orig, $self, @args) = @_;
+    return ($self->$orig(@args), keepalive_timeout => $self->keepalive_timeout);
+};
+
 # When systemd socket activation is in use, swap Starman's Net::Server
 # personality to one that adopts the passed-in file descriptors.
 # This is equivalent to https://github.com/miyagawa/Starman/pull/156;
