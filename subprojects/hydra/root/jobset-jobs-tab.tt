@@ -16,10 +16,17 @@
   function setFilter(filter) {
     $('#filter-loading').show();
     if ($('#active-toggle').hasClass('active')) filter += '&amp;showInactive=1';
-    $('#tabs-jobs').load("[% c.uri_for('/jobset' project.name jobset.name "jobs-tab") %]", filter, function(response, status, xhr) {
-      if (status == "error") {
-        $('#tabs-jobs').html("<div class='alert alert-error'>Error loading tab: " + xhr.status + " " + xhr.statusText + "</div>");
-      }
+    // Responses can arrive out of order, so show only the latest request's.
+    // Keep the latest request on #tabs-jobs, which a successful response
+    // doesn't replace, unlike this script.
+    var tab = $('#tabs-jobs');
+    var request = $.get("[% c.uri_for('/jobset' project.name jobset.name "jobs-tab") %]", filter);
+    tab.data('request', request);
+    request.done(function(response) {
+      if (tab.data('request') === request) tab.html(response);
+    }).fail(function(xhr) {
+      if (tab.data('request') !== request) return;
+      tab.html("<div class='alert alert-error'>Error loading tab: " + xhr.status + " " + xhr.statusText + "</div>");
     });
   };
 
