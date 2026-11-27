@@ -30,6 +30,21 @@ our $VERSION = '0.01';
 __PACKAGE__->config(
     name => 'Hydra',
     default_view => "TT",
+    # Compress the pages, their scripts and stylesheets, and build logs for
+    # clients that accept it. Without this, a page of a few dozen kilobytes
+    # takes several round trips to arrive on a new connection, while TCP slow
+    # start opens the congestion window.
+    psgi_middleware => [
+        Deflater => {
+            content_type => [qw(
+                application/javascript
+                application/json
+                text/css
+                text/html
+                text/plain
+            )],
+        },
+    ],
     'Plugin::Authentication' => {
         default_realm => "dbic",
 

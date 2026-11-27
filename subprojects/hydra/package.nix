@@ -83,6 +83,7 @@ let
     NumberBytesHuman
     PadWalker
     ParallelForkManager
+    PlackMiddlewareDeflater
 
     PrometheusTinyShared
     ReadonlyX
