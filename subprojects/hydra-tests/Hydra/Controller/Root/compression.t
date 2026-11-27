@@ -78,7 +78,7 @@ subtest "the ETags of a static file" => sub {
     is($notModified->code, 304, "So is a client that sends the uncompressed stylesheet's ETag back");
     is($notModified->header('ETag'), $etag, "The 304 response has the uncompressed stylesheet's ETag");
 
-    my $refused = request(GET $url, 'If-None-Match' => $gzippedEtag);
+    my $refused = request(GET $url, 'Accept-Encoding' => 'gzip;q=0', 'If-None-Match' => $gzippedEtag);
     is($refused->code, 200, "A client that refuses gzip and sends the gzipped stylesheet's ETag gets the stylesheet");
     is($refused->header('Content-Encoding'), undef, "The stylesheet is not compressed");
 
