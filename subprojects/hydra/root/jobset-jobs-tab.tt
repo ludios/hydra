@@ -45,9 +45,10 @@
   [% END %]
 
   [% evalIds = evals.keys.nsort.reverse %]
-  [% # The table can have thousands of cells, and calling c.uri_for and
+  [% # The table can have thousands of builds, and calling c.uri_for and
      # INCLUDE for each one would take most of this tab's time. So build the
-     # links from one base URI, and render each status icon only once.
+     # links from one base URI, and render the icon for each pair of
+     # finished and buildstatus only once.
      buildBase = HTML.escape(c.uri_for('/build'));
      statusIcons = {} %]
   <table class="table table-striped table-condensed table-header-rotated">
@@ -68,11 +69,11 @@
           <th><span [% IF inactiveJobs.$j %]class="muted override-link"[% END %]>[% INCLUDE renderJobName project=project.name jobset=jobset.name job=j %]</span></th>
           [% FOREACH eval IN evalIds %]
             <td>[% r = evals.$eval.builds.$j; IF r.id %]<a href="[% buildBase %]/[% r.id %]">[%
-              icon = r.finished _ "-" _ r.buildstatus;
-              IF !statusIcons.exists(icon);
-                statusIcons.$icon = INCLUDE renderBuildStatusIcon size=16 build=r;
+              iconKey = r.finished _ "-" _ r.buildstatus;
+              IF !statusIcons.exists(iconKey);
+                statusIcons.$iconKey = INCLUDE renderBuildStatusIcon size=16 build=r;
               END;
-              statusIcons.$icon
+              statusIcons.$iconKey
             %]</a>[% END %]</td>
           [% END %]
         </tr>
