@@ -59,4 +59,22 @@ subtest "static files" => sub {
     is($png->header('Content-Encoding'), undef, "An image, which is compressed already, is left alone");
 };
 
+subtest "the ETag of a static file" => sub {
+    my $url = '/static/css/hydra.css';
+    my $gzipped = request(GET $url, 'Accept-Encoding' => 'gzip');
+    is($gzipped->header('Content-Encoding'), 'gzip', "The stylesheet is gzip-compressed");
+    my $etag = $gzipped->header('ETag');
+    like($etag, qr{^W/"}, "Its ETag is weak, as the compressed bytes are not the file's");
+    is(request(GET $url)->header('ETag'), $etag, "The uncompressed stylesheet has the same ETag");
+
+    my $notModified = request(GET $url, 'Accept-Encoding' => 'gzip', 'If-None-Match' => $etag);
+    is($notModified->code, 304, "A client that sends the ETag back is told that the stylesheet is unchanged");
+    is($notModified->header('ETag'), $etag, "The 304 response has the same ETag");
+
+    (my $strongEtag = $etag) =~ s{^W/}{};
+    is(request(GET $url, 'If-None-Match' => $strongEtag)->code, 304, "So is a client that has the strong ETag sent before");
+
+    is(request(GET $url, 'If-None-Match' => 'W/"0-0-0"')->code, 200, "A client that has another ETag gets the stylesheet");
+};
+
 done_testing;
