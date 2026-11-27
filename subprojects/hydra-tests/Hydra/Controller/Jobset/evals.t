@@ -34,4 +34,21 @@ subtest "/jobset/PROJECT/JOBSET/errors" => sub {
     ok($jobsetevals->is_success, "The page showing the jobset eval errors returns 200.");
 };
 
+subtest "/jobset/PROJECT/JOBSET/jobs-tab" => sub {
+    # Give each build a different status, so that a build showing another
+    # build's icon would fail the test.
+    my ($succeeded, $failed, $queued) = $jobset->builds->search({}, { order_by => "id" });
+    $succeeded->update({ finished => 1, buildstatus => 0, starttime => 1, stoptime => 1 });
+    $failed->update({ finished => 1, buildstatus => 1, starttime => 1, stoptime => 1 });
+
+    my $jobsTab = request(GET '/jobset/' . $project->name . '/' . $jobset->name . '/jobs-tab');
+    ok($jobsTab->is_success, "The jobs tab of the jobset returns 200.");
+    for my $case ([$succeeded, "Succeeded"], [$failed, "Failed"], [$queued, "Queued"]) {
+        my ($build, $title) = @$case;
+        my $id = $build->id;
+        like($jobsTab->content, qr{<a href="[^"]*/build/$id">\s*<img [^>]*title="$title"},
+            "Build $id links to its page and shows the \"$title\" icon.");
+    }
+};
+
 done_testing;
