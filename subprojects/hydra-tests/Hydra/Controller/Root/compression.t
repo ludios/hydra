@@ -30,8 +30,8 @@ subtest "a page for a client that refuses gzip" => sub {
     }
 };
 
-subtest "a page for a client that gives gzip a low weight" => sub {
-    foreach my $acceptEncoding ('gzip;q=0.001', 'br, gzip;q=0.5, deflate') {
+subtest "a page for a client that accepts gzip in other words" => sub {
+    foreach my $acceptEncoding ('gzip;q=0.001', 'br, gzip;q=0.5, deflate', 'x-gzip') {
         my $response = request(GET '/', 'Accept-Encoding' => $acceptEncoding);
         ok($response->is_success, "Getting / with Accept-Encoding: $acceptEncoding");
         is($response->header('Content-Encoding'), 'gzip', "The page is gzip-compressed");

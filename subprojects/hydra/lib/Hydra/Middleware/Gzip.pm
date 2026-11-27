@@ -28,13 +28,13 @@ sub call {
     });
 }
 
-# Whether an Accept-Encoding field value lists gzip without a weight of zero
-# (RFC 9110, section 12.5.3). Deflater then picks gzip, as it looks for gzip
-# before deflate, and with the same case.
+# Whether an Accept-Encoding field value lists gzip, or x-gzip, its old name,
+# without a weight of zero (RFC 9110, sections 8.4.1.3 and 12.5.3). Deflater
+# then picks gzip, as it looks for gzip before deflate, and with the same case.
 sub acceptsGzip {
     my ($acceptEncoding) = @_;
     (my $codings = $acceptEncoding // '') =~ s/\s//g;
-    return grep { /^gzip(?:;|$)/ && !/;q=0(?:\.0{0,3})?(?:;|$)/i } split /,/, $codings;
+    return grep { /^(?:x-)?gzip(?:;|$)/ && !/;q=0(?:\.0{0,3})?(?:;|$)/i } split /,/, $codings;
 }
 
 1;
