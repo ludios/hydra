@@ -36,6 +36,13 @@
     });
   };
 
+  // Show all through the form, so that the search box shows the filter that
+  // was requested, and the request can be retried from there if it fails.
+  function showAllJobs() {
+    $('#filter-jobs [name=filter]').val('%');
+    $('#filter-jobs').submit();
+  };
+
   $('#filter-jobs').submit(function() {
     setFilter($('#filter-jobs').serialize());
     return false;
@@ -56,7 +63,7 @@
   [% ELSE %]
 
     [% IF nrJobs > jobs.size %]
-      <div class="alert alert-info">Showing the first [% HTML.escape(jobs.size) %] jobs.  <a href="javascript:setFilter('filter=%')">Show all [% HTML.escape(nrJobs) %] jobs...</a></div>
+      <div class="alert alert-info">Showing the first [% HTML.escape(jobs.size) %] jobs.  <a href="javascript:showAllJobs()">Show all [% HTML.escape(nrJobs) %] jobs...</a></div>
     [% END %]
 
     [% evalIds = evals.keys.nsort.reverse %]
