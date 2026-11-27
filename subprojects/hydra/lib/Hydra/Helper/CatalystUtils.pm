@@ -119,8 +119,9 @@ sub searchBuildsAndEvalsForJobset {
     my $nrBuilds = 0;
 
     foreach my $eval (@evals) {
-        # The jobs tab can fetch up to 10000 builds here, so skip making a
-        # row object for each.
+        # The jobs tab can fetch more than 10000 builds here, as $maxBuilds is
+        # only checked between evaluations, so skip making a row object for
+        # each.
         my @allBuilds = $eval->builds->search(
             $condition,
             { columns => ['id', 'job', 'finished', 'buildstatus'],
@@ -131,11 +132,7 @@ sub searchBuildsAndEvalsForJobset {
             my $jobName = $build->{job};
 
             $evals->{$eval->id}->{timestamp} = $eval->timestamp;
-            $evals->{$eval->id}->{builds}->{$jobName} = {
-                id => $build->{id},
-                finished => $build->{finished},
-                buildstatus => $build->{buildstatus}
-            };
+            $evals->{$eval->id}->{builds}->{$jobName} = $build;
             $builds{$jobName} = 1;
             $nrBuilds++;
         }
