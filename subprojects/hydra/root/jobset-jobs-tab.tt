@@ -15,7 +15,7 @@
 <script>
   function setFilter(filter) {
     $('#filter-loading').show();
-    if ($('#active-toggle').hasClass('active')) filter += '&amp;showInactive=1';
+    if ($('#active-toggle').hasClass('active')) filter += '&showInactive=1';
     // Responses can arrive out of order, so show only the latest request's.
     // Keep the latest request on #tabs-jobs, which a successful response
     // doesn't replace, unlike this script.
