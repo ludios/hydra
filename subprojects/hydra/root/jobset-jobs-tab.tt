@@ -86,9 +86,9 @@
         </tr>
       </thead>
       <tbody>
-        [% FOREACH j IN jobs-%]
+        [% FOREACH row IN jobs; j = row.name -%]
           <tr>
-            <th><span [% IF inactiveJobs.$j %]class="muted override-link"[% END %]>[% INCLUDE renderJobName project=project.name jobset=jobset.name job=j %]</span></th>
+            <th><span [% IF row.inactive %]class="muted override-link"[% END %]>[% INCLUDE renderJobName project=project.name jobset=jobset.name job=j %]</span></th>
             [% FOREACH eval IN evalIds %]
               <td>[% r = evals.$eval.builds.$j; IF r.id %]<a href="[% buildBase %]/[% r.id %]">[%
                 iconKey = r.finished _ "-" _ r.buildstatus;

@@ -62,4 +62,37 @@ subtest "/jobset/PROJECT/JOBSET/jobs-tab" => sub {
     }
 };
 
+subtest "/jobset/PROJECT/JOBSET/jobs-tab?showInactive=1" => sub {
+    # Jobs whose builds are in none of the jobset's evaluations are inactive,
+    # unless their builds are channels. Two of them, and an active job, have
+    # the names of Template Toolkit hash methods.
+    my %columns = $jobset->builds->search({}, { order_by => "id" })->first->get_columns;
+    delete $columns{id};
+    $jobset->builds->create({ %columns, job => $_ }) for ("gone-job", "exists");
+    $jobset->builds->create({ %columns, job => "gone-channel", ischannel => 1 });
+    my $size = $jobset->builds->create({ %columns, job => "size" });
+    my $latestEval = $jobset->jobsetevals->search({}, { order_by => "id DESC" })->first;
+    $latestEval->jobsetevalmembers->create({ build => $size->id, isnew => 0 });
+
+    my $muted = sub { my ($job) = @_; qr{<span class="muted override-link">\s*<a [^>]*>\Q$job\E</a>} };
+    my $unmuted = sub { my ($job) = @_; qr{<span\s*>\s*<a [^>]*>\Q$job\E</a>} };
+    my $url = '/jobset/' . $project->name . '/' . $jobset->name . '/jobs-tab';
+
+    my $activeOnly = request(GET $url);
+    is($activeOnly->code, 200, "The jobs tab of the jobset returns 200.");
+    unlike($activeOnly->content, qr/gone-job/, "The jobs tab leaves out the inactive job.");
+
+    my $withInactive = request(GET "$url?showInactive=1");
+    is($withInactive->code, 200, "The jobs tab with inactive jobs returns 200.");
+    like($withInactive->content, $muted->("gone-job"), "The jobs tab with inactive jobs mutes the inactive job.");
+    like($withInactive->content, $muted->("exists"), "The jobs tab with inactive jobs mutes the inactive job \"exists\".");
+    like($withInactive->content, $unmuted->("size"), "The jobs tab with inactive jobs doesn't mute the active job \"size\".");
+    unlike($withInactive->content, qr/gone-channel/, "The jobs tab with inactive jobs leaves out the channel.");
+
+    my $filtered = request(GET "$url?showInactive=1&filter=GONE-J");
+    is($filtered->code, 200, "The jobs tab with inactive jobs and a filter returns 200.");
+    like($filtered->content, $muted->("gone-job"), "The filter, which ignores case, shows the inactive job that it matches.");
+    unlike($filtered->content, qr/>exists</, "The filter leaves out the inactive job that it doesn't match.");
+};
+
 done_testing;

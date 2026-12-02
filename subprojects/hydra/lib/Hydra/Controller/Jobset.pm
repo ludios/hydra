@@ -127,11 +127,28 @@ sub jobs_tab : Chained('jobsetChain') PathPart('jobs-tab') Args(0) {
         10000
     );
 
+    my %inactive;
     if ($c->request->params->{showInactive}) {
         $c->stash->{showInactive} = 1;
-        foreach my $job ($c->stash->{jobset}->jobs->search({ name => { ilike => $filter } })) {
-            next if defined $builds->{$job->name};
-            $c->stash->{inactiveJobs}->{$job->name} = $builds->{$job->name} = 1;
+        # The jobset's jobs that match the filter and whose first build in
+        # Builds' (jobset_id, job, finished, id DESC) index isn't a channel.
+        # Stepping through that index one job at a time reads one build per
+        # job, however many builds the job has.
+        my $jobNames = dbh($c)->selectcol_arrayref(<<~'SQL', {}, $c->stash->{jobset}->id, $filter);
+            with recursive jobs(job, ischannel) as (
+                (select job, ischannel from Builds where jobset_id = $1
+                    order by job, finished, id desc limit 1)
+                union all
+                select b.job, b.ischannel from jobs, lateral (
+                    select job, ischannel from Builds where jobset_id = $1 and job > jobs.job
+                        order by job, finished, id desc limit 1
+                ) b
+            )
+            select job from jobs where ischannel = 0 and job ilike $2
+            SQL
+        foreach my $job (@$jobNames) {
+            next if defined $builds->{$job};
+            $inactive{$job} = $builds->{$job} = 1;
         }
     }
 
@@ -139,7 +156,10 @@ sub jobs_tab : Chained('jobsetChain') PathPart('jobs-tab') Args(0) {
     my @jobs = sort (keys %$builds);
     $c->stash->{nrJobs} = scalar @jobs;
     splice @jobs, 250 if $c->stash->{filter} eq "";
-    $c->stash->{jobs} = [@jobs];
+    # A row per job, as Template Toolkit doesn't look up job names safely in a
+    # hash: it calls a hash method for a name such as "size" that isn't a key,
+    # and a key such as "exists" hides the method of that name.
+    $c->stash->{jobs} = [ map { { name => $_, inactive => $inactive{$_} } } @jobs ];
 }
 
 
