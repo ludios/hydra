@@ -3,7 +3,8 @@ package Hydra::Middleware::Gzip;
 # Plack::Middleware::Deflater, compressing only for a client that accepts
 # gzip, and giving a gzipped body an ETag of its own. Deflater compresses
 # whenever Accept-Encoding has the word gzip or deflate in it, even
-# "gzip;q=0", which refuses gzip, and it keeps the uncompressed body's ETag.
+# "gzip;q=0", which refuses gzip, it keeps the uncompressed body's ETag, and
+# it leaves Vary out of a 304.
 
 use strict;
 use warnings;
@@ -33,8 +34,28 @@ sub call {
         if (defined $etag && $gzipped) {
             $headers->set('ETag' => $etag =~ s{^(?:W/)?"(.*)"$}{W/"$1-gzip"}r);
         }
+
+        # A 304 has the Vary of the 200 that it stands for (RFC 9110, section
+        # 15.4.5), so that a cache keeps choosing between the bodies by it.
+        if ($res->[0] == 304 && $self->variesByEncoding($env, $headers)) {
+            my @vary = map { split /\s*,\s*/ } $headers->get('Vary');
+            foreach my $field ('Accept-Encoding', $self->vary_user_agent ? 'User-Agent' : ()) {
+                push @vary, $field unless grep { lc($_) eq lc($field) } @vary;
+            }
+            $headers->set('Vary' => join ',', @vary);
+        }
         return;
     });
+}
+
+# Whether Deflater adds Vary to a response with these headers, when the
+# response's status allows a body: Deflater skips a 1xx, 204 or 304.
+sub variesByEncoding {
+    my ($self, $env, $headers) = @_;
+    return 0 if $env->{HTTP_CONTENT_RANGE} || $env->{'plack.skip-deflater'};
+    return 0 if ($headers->get('Cache-Control') // '') =~ /\bno-transform\b/;
+    my $type = ($headers->get('Content-Type') // '') =~ s/;.*//r;
+    return !$self->content_type || grep { $_ eq $type } @{$self->content_type};
 }
 
 # Whether an Accept-Encoding field value lists gzip, or x-gzip, its old name,

@@ -73,10 +73,12 @@ subtest "the ETags of a static file" => sub {
     my $notModified = request(GET $url, 'Accept-Encoding' => 'gzip', 'If-None-Match' => $gzippedEtag);
     is($notModified->code, 304, "A client that sends the gzipped stylesheet's ETag back is told that it is unchanged");
     is($notModified->header('ETag'), $gzippedEtag, "The 304 response has the gzipped stylesheet's ETag");
+    like($notModified->header('Vary'), qr/(?:^|,)\s*Accept-Encoding\s*(?:,|$)/, "The 304 response varies by Accept-Encoding, as the 200 does");
 
     $notModified = request(GET $url, 'If-None-Match' => $etag);
     is($notModified->code, 304, "So is a client that sends the uncompressed stylesheet's ETag back");
     is($notModified->header('ETag'), $etag, "The 304 response has the uncompressed stylesheet's ETag");
+    like($notModified->header('Vary'), qr/(?:^|,)\s*Accept-Encoding\s*(?:,|$)/, "The 304 response varies by Accept-Encoding, as the 200 does");
 
     my $refused = request(GET $url, 'Accept-Encoding' => 'gzip;q=0', 'If-None-Match' => $gzippedEtag);
     is($refused->code, 200, "A client that refuses gzip and sends the gzipped stylesheet's ETag gets the stylesheet");
