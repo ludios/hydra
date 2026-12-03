@@ -148,7 +148,8 @@ sub jobs_tab : Chained('jobsetChain') PathPart('jobs-tab') Args(0) {
             SQL
         foreach my $job (@$jobNames) {
             next if defined $builds->{$job};
-            $inactive{$job} = $builds->{$job} = 1;
+            $inactive{$job} = 1;
+            $builds->{$job} = {};
         }
     }
 
@@ -157,9 +158,8 @@ sub jobs_tab : Chained('jobsetChain') PathPart('jobs-tab') Args(0) {
     $c->stash->{nrJobs} = scalar @jobs;
     splice @jobs, 250 if $c->stash->{filter} eq "";
     # A row per job, as Template Toolkit doesn't look up job names safely in a
-    # hash: it calls a hash method for a name such as "size" that isn't a key,
-    # and a key such as "exists" hides the method of that name.
-    $c->stash->{jobs} = [ map { { name => $_, inactive => $inactive{$_} } } @jobs ];
+    # hash (see searchBuildsAndEvalsForJobset).
+    $c->stash->{jobs} = [ map { { name => $_, inactive => $inactive{$_}, builds => $builds->{$_} } } @jobs ];
 }
 
 
@@ -174,7 +174,7 @@ sub channels_tab : Chained('jobsetChain') PathPart('channels-tab') Args(0) {
 
     $c->stash->{evals} = $evals;
     my @channels = sort (keys %$builds);
-    $c->stash->{channels} = [@channels];
+    $c->stash->{channels} = [ map { { name => $_, builds => $builds->{$_} } } @channels ];
 }
 
 

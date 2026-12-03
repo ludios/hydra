@@ -105,6 +105,12 @@ sub getPreviousSuccessfulBuild {
 }
 
 
+# Returns the latest evaluations of $jobset that have builds matching
+# $condition, by ID, and those builds by job name and then evaluation ID. A
+# template can then show a row per job without looking up a job name in a
+# hash, which Template Toolkit doesn't do safely: it hides a key that starts
+# with "_" or ".", such as nixpkgs' "_7zz", and calls a hash method for a name
+# such as "hash" that isn't a key.
 sub searchBuildsAndEvalsForJobset {
     my ($jobset, $condition, $maxBuilds) = @_;
 
@@ -132,8 +138,7 @@ sub searchBuildsAndEvalsForJobset {
             my $jobName = $build->{job};
 
             $evals->{$eval->id}->{timestamp} = $eval->timestamp;
-            $evals->{$eval->id}->{builds}->{$jobName} = $build;
-            $builds{$jobName} = 1;
+            $builds{$jobName}->{$eval->id} = $build;
             $nrBuilds++;
         }
         last if $maxBuilds && $nrBuilds >= $maxBuilds;

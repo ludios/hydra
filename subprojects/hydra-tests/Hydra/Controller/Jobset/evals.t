@@ -95,4 +95,33 @@ subtest "/jobset/PROJECT/JOBSET/jobs-tab?showInactive=1" => sub {
     unlike($filtered->content, qr/>exists</, "The filter leaves out the inactive job that it doesn't match.");
 };
 
+subtest "/jobset/PROJECT/JOBSET/{jobs,channels}-tab with job names that Template Toolkit looks up specially" => sub {
+    # Template Toolkit hides a hash key that starts with "_" or ".", and for a
+    # key "hash" that is missing, returns the hash itself, in which "id" would
+    # be the build of the job "id".
+    my %columns = $jobset->builds->search({}, { order_by => "id" })->first->get_columns;
+    delete $columns{id};
+    my ($firstEval, $latestEval) = $jobset->jobsetevals->search({}, { order_by => "id" });
+    my %builds;
+    for my $job ("_7zz", ".dot", "hash", "id", "_channel") {
+        $builds{$job} = $jobset->builds->create({ %columns, job => $job, ischannel => $job eq "_channel" ? 1 : 0 });
+        my $eval = $job eq "hash" ? $firstEval : $latestEval;
+        $eval->jobsetevalmembers->create({ build => $builds{$job}->id, isnew => 0 });
+    }
+
+    my $url = '/jobset/' . $project->name . '/' . $jobset->name;
+    my $jobsTab = request(GET "$url/jobs-tab");
+    is($jobsTab->code, 200, "The jobs tab of the jobset returns 200.");
+    for my $job ("_7zz", ".dot", "hash") {
+        my $id = $builds{$job}->id;
+        like($jobsTab->content, qr{<a href="[^"]*/build/$id">}, "The jobs tab links to the build of the job \"$job\".");
+    }
+    unlike($jobsTab->content, qr{/build/HASH\(}, "The jobs tab doesn't link the job \"hash\" to another job's build.");
+
+    my $channelsTab = request(GET "$url/channels-tab");
+    is($channelsTab->code, 200, "The channels tab of the jobset returns 200.");
+    my $id = $builds{_channel}->id;
+    like($channelsTab->content, qr{<a href="[^"]*/build/$id">}, "The channels tab links to the build of the channel \"_channel\".");
+};
+
 done_testing;
