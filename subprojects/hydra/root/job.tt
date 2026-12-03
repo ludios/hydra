@@ -64,12 +64,12 @@ removed or had an evaluation error.</div>
           </tr>
         </thead>
         <tbody>
-          [% FOREACH j IN constituentJobs %]
+          [% FOREACH row IN constituentJobs; j = row.name %]
             <tr>
               <th style="width: 1em;">[% INCLUDE renderJobName project=project.name jobset=jobset.name job=j %]</th>
               [% FOREACH agg IN aggs %]
                 <td>
-                  [% r = aggregates.$agg.constituents.$j; IF r.id %]
+                  [% r = row.builds.$agg; IF r.id %]
                     <a [% HTML.attributes(href => c.uri_for('/build' r.id)) %]>
                       [% INCLUDE renderBuildStatusIcon size=16 build=r %]
                     </a>

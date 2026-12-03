@@ -63,4 +63,33 @@ subtest "/job/PROJECT/JOBSET/JOB/prometheus" => sub {
     like($metrics, qr/hydra_build_output_size\{.*\} 96/);
 };
 
+subtest "/job/PROJECT/JOBSET/JOB with constituents that Template Toolkit looks up specially" => sub {
+    # Template Toolkit hides a hash key that starts with "_" or ".", and for a
+    # key "hash" that is missing, returns the hash itself, in which "id" would
+    # be the build of the constituent "id".
+    my %columns = $build->get_columns;
+    delete $columns{id};
+    my $create = sub { my ($job) = @_; $jobset->builds->create({ %columns, job => $job }) };
+    my ($first, $second) = map { $create->("aggregate") } 1 .. 2;
+    my %constituents;
+    for my $job ("_7zz", ".dot", "hash", "id") {
+        $constituents{$job} = $create->($job);
+        $ctx->db->resultset('AggregateConstituents')->create({
+            aggregate => ($job eq "id" ? $second : $first)->id,
+            constituent => $constituents{$job}->id,
+        });
+    }
+
+    my $response = request(GET '/job/' . $project->name . '/' . $jobset->name . '/aggregate');
+    is($response->code, 200, "The page showing the aggregate job returns 200.");
+    for my $job ("_7zz", ".dot", "hash") {
+        my $id = $constituents{$job}->id;
+        like($response->content, qr{href="[^"]*/build/$id"}, "The page links to the build of the constituent \"$job\".");
+    }
+    my ($hashCells) = $response->content =~ m{>hash</a>\s*</th>(.*?)</tr>}s;
+    my @hashLinks = ($hashCells // "") =~ m{<a [^>]*href="([^"]*)"}g;
+    my $hashId = $constituents{hash}->id;
+    is(\@hashLinks, [ match(qr{/build/$hashId$}) ], "The page links the constituent \"hash\" only to its own build.");
+};
+
 done_testing;

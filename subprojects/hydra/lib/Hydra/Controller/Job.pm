@@ -143,9 +143,10 @@ sub overview : Chained('job') PathPart('') Args(0) {
     my $aggregates = {};
     my %constituentJobs;
     foreach my $build (@constituents) {
-        $aggregates->{$build->get_column('aggregate')}->{constituents}->{$build->job} =
+        my $agg = $build->get_column('aggregate');
+        $aggregates->{$agg} //= {};
+        $constituentJobs{$build->job}->{$agg} =
             { id => $build->id, finished => $build->finished, buildstatus => $build->buildstatus };
-        $constituentJobs{$build->job} = 1;
     }
 
     foreach my $agg (keys %$aggregates) {
@@ -155,7 +156,10 @@ sub overview : Chained('job') PathPart('') Args(0) {
     }
 
     $c->stash->{aggregates} = $aggregates;
-    $c->stash->{constituentJobs} = [sort (keys %constituentJobs)];
+    # A row per constituent job, with its builds by aggregate, as Template
+    # Toolkit doesn't look up job names safely in a hash (see
+    # searchBuildsAndEvalsForJobset in Hydra::Helper::CatalystUtils).
+    $c->stash->{constituentJobs} = [ map { { name => $_, builds => $constituentJobs{$_} } } sort (keys %constituentJobs) ];
 
     $c->stash->{starred} = $c->user->starredjobs(
         { project => $c->stash->{project}->name
