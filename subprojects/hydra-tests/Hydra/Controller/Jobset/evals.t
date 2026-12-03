@@ -96,32 +96,41 @@ subtest "/jobset/PROJECT/JOBSET/jobs-tab?showInactive=1" => sub {
 };
 
 subtest "/jobset/PROJECT/JOBSET/{jobs,channels}-tab with job names that Template Toolkit looks up specially" => sub {
-    # Template Toolkit hides a hash key that starts with "_" or ".", and for a
-    # key "hash" that is missing, returns the hash itself, in which "id" would
-    # be the build of the job "id".
+    # Template Toolkit hides a hash key that starts with "_" or ".". For a
+    # key "hash" that is missing, it returns the hash itself, whose key "id"
+    # holds the build of the job "id"; so "hash" and "id" are in different
+    # evaluations. The channels tab gets channels of the same names.
     my %columns = $jobset->builds->search({}, { order_by => "id" })->first->get_columns;
     delete $columns{id};
-    my ($firstEval, $latestEval) = $jobset->jobsetevals->search({}, { order_by => "id" });
+    my $firstEval = $jobset->jobsetevals->search({}, { order_by => "id" })->first;
+    my $newEval = $jobset->jobsetevals->create({
+        timestamp => time, checkouttime => 0, evaltime => 0, hasnewbuilds => 1, hash => "special-names",
+    });
+    my @jobs = ("_7zz", ".dot", "hash", "id");
+    my %evalOf = map { ($_ => $_ eq "hash" ? $firstEval : $newEval) } @jobs;
     my %builds;
-    for my $job ("_7zz", ".dot", "hash", "id", "_channel") {
-        $builds{$job} = $jobset->builds->create({ %columns, job => $job, ischannel => $job eq "_channel" ? 1 : 0 });
-        my $eval = $job eq "hash" ? $firstEval : $latestEval;
-        $eval->jobsetevalmembers->create({ build => $builds{$job}->id, isnew => 0 });
+    for my $tab ("jobs", "channels") {
+        for my $job (@jobs) {
+            my $build = $jobset->builds->create({ %columns, job => $job, ischannel => $tab eq "channels" ? 1 : 0 });
+            $evalOf{$job}->jobsetevalmembers->create({ build => $build->id, isnew => 0 });
+            $builds{$tab}{$job} = $build;
+        }
     }
 
-    my $url = '/jobset/' . $project->name . '/' . $jobset->name;
-    my $jobsTab = request(GET "$url/jobs-tab");
-    is($jobsTab->code, 200, "The jobs tab of the jobset returns 200.");
-    for my $job ("_7zz", ".dot", "hash") {
-        my $id = $builds{$job}->id;
-        like($jobsTab->content, qr{<a href="[^"]*/build/$id">}, "The jobs tab links to the build of the job \"$job\".");
+    for my $tab ("jobs", "channels") {
+        my $response = request(GET '/jobset/' . $project->name . '/' . $jobset->name . "/$tab-tab");
+        is($response->code, 200, "The $tab tab of the jobset returns 200.");
+        # The tab has a column per evaluation, and a row per job with a cell
+        # per evaluation, which links to the job's build in it.
+        my @evalIds = $response->content =~ m{/eval/(\d+)"}g;
+        for my $job (@jobs) {
+            my ($row) = $response->content =~ m{>\Q$job\E</a>\s*</span>\s*</th>(.*?)</tr>}s;
+            my @links = map { m{href="([^"]*)"} ? $1 : undef } ($row // "") =~ m{<td>(.*?)</td>}gs;
+            my $id = $builds{$tab}{$job}->id;
+            is(\@links, [ map { $_ == $evalOf{$job}->id ? match(qr{/build/$id$}) : undef } @evalIds ],
+               "The $tab tab links the row of \"$job\" only to its build, in the column of its evaluation.");
+        }
     }
-    unlike($jobsTab->content, qr{/build/HASH\(}, "The jobs tab doesn't link the job \"hash\" to another job's build.");
-
-    my $channelsTab = request(GET "$url/channels-tab");
-    is($channelsTab->code, 200, "The channels tab of the jobset returns 200.");
-    my $id = $builds{_channel}->id;
-    like($channelsTab->content, qr{<a href="[^"]*/build/$id">}, "The channels tab links to the build of the channel \"_channel\".");
 };
 
 done_testing;
