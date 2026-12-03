@@ -156,8 +156,8 @@ sub overview : Chained('job') PathPart('') Args(0) {
     }
 
     $c->stash->{aggregates} = $aggregates;
-    # A row per constituent job, with its builds by aggregate, as Template
-    # Toolkit doesn't look up job names safely in a hash (see
+    # A row per constituent job, with its builds by aggregate build ID, as
+    # Template Toolkit doesn't look up job names safely in a hash (see
     # searchBuildsAndEvalsForJobset in Hydra::Helper::CatalystUtils).
     $c->stash->{constituentJobs} = [ map { { name => $_, builds => $constituentJobs{$_} } } sort (keys %constituentJobs) ];
 

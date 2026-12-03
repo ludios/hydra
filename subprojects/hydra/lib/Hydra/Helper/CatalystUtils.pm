@@ -105,12 +105,16 @@ sub getPreviousSuccessfulBuild {
 }
 
 
-# Returns the latest evaluations of $jobset that have builds matching
-# $condition, by ID, and those builds by job name and then evaluation ID. A
-# template can then show a row per job without looking up a job name in a
+# Of the jobset's latest 20 evaluations with new builds, returns those that
+# have builds matching $condition, by ID, each with its timestamp, and those
+# builds by job name and then evaluation ID. If $maxBuilds is given, it stops
+# after the evaluation that brings the number of builds to $maxBuilds or more.
+#
+# A template can then show a row per job without looking up a job name in a
 # hash, which Template Toolkit doesn't do safely: it hides a key that starts
-# with "_" or ".", such as nixpkgs' "_7zz", and calls a hash method for a name
-# such as "hash" that isn't a key.
+# with "_" or ".", such as nixpkgs' "_7zz.x86_64-linux", and for a name such
+# as "hash" or "first" that isn't a key, it calls the hash or list method of
+# that name.
 sub searchBuildsAndEvalsForJobset {
     my ($jobset, $condition, $maxBuilds) = @_;
 
