@@ -63,9 +63,9 @@ subtest "/jobset/PROJECT/JOBSET/jobs-tab" => sub {
 };
 
 subtest "/jobset/PROJECT/JOBSET/jobs-tab?showInactive=1" => sub {
-    # Jobs whose builds are in none of the jobset's evaluations are inactive,
-    # unless their builds are channels. Two of them, and an active job, have
-    # the names of Template Toolkit hash methods.
+    # Jobs that don't have a build in the evaluations shown are inactive,
+    # unless their builds are channels. The inactive job "exists" and the
+    # active job "size" have the names of Template Toolkit hash methods.
     my %columns = $jobset->builds->search({}, { order_by => "id" })->first->get_columns;
     delete $columns{id};
     $jobset->builds->create({ %columns, job => $_ }) for ("gone-job", "exists");
