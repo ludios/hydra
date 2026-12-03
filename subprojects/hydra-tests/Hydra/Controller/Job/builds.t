@@ -64,32 +64,40 @@ subtest "/job/PROJECT/JOBSET/JOB/prometheus" => sub {
 };
 
 subtest "/job/PROJECT/JOBSET/JOB with constituents that Template Toolkit looks up specially" => sub {
-    # Template Toolkit hides a hash key that starts with "_" or ".", and for a
-    # key "hash" that is missing, returns the hash itself, in which "id" would
-    # be the build of the constituent "id".
+    # Template Toolkit hides a hash key that starts with "_" or ".". For a
+    # key "hash" that is missing, it returns the hash itself, whose key "id"
+    # holds the build of the constituent "id"; so "hash" and "id" are
+    # constituents of different builds of the aggregate.
     my %columns = $build->get_columns;
     delete $columns{id};
-    my $create = sub { my ($job) = @_; $jobset->builds->create({ %columns, job => $job }) };
-    my ($first, $second) = map { $create->("aggregate") } 1 .. 2;
+    my $create = sub { my ($job, %more) = @_; $jobset->builds->create({ %columns, job => $job, %more }) };
+    # Only the newer build of the aggregate is current.
+    my $older = $create->("aggregate", iscurrent => 0);
+    my $newer = $create->("aggregate");
+    my @jobs = ("_7zz", ".dot", "hash", "id");
+    my %aggregateOf = map { ($_ => $_ eq "hash" ? $older : $newer) } @jobs;
     my %constituents;
-    for my $job ("_7zz", ".dot", "hash", "id") {
+    for my $job (@jobs) {
         $constituents{$job} = $create->($job);
         $ctx->db->resultset('AggregateConstituents')->create({
-            aggregate => ($job eq "id" ? $second : $first)->id,
+            aggregate => $aggregateOf{$job}->id,
             constituent => $constituents{$job}->id,
         });
     }
 
     my $response = request(GET '/job/' . $project->name . '/' . $jobset->name . '/aggregate');
     is($response->code, 200, "The page showing the aggregate job returns 200.");
-    for my $job ("_7zz", ".dot", "hash") {
+    # The constituents table has a column per build of the aggregate, newest
+    # first, and a row per constituent job with a cell per build of the
+    # aggregate, which links to the job's build in it.
+    my @aggregateIds = ($newer->id, $older->id);
+    for my $job (@jobs) {
+        my ($row) = $response->content =~ m{>\Q$job\E</a>\s*</th>(.*?)</tr>}s;
+        my @links = map { m{href="([^"]*)"} ? $1 : undef } ($row // "") =~ m{<td>(.*?)</td>}gs;
         my $id = $constituents{$job}->id;
-        like($response->content, qr{href="[^"]*/build/$id"}, "The page links to the build of the constituent \"$job\".");
+        is(\@links, [ map { $_ == $aggregateOf{$job}->id ? match(qr{/build/$id$}) : undef } @aggregateIds ],
+           "The page links the row of \"$job\" only to its build, in the column of its aggregate build.");
     }
-    my ($hashCells) = $response->content =~ m{>hash</a>\s*</th>(.*?)</tr>}s;
-    my @hashLinks = ($hashCells // "") =~ m{<a [^>]*href="([^"]*)"}g;
-    my $hashId = $constituents{hash}->id;
-    is(\@hashLinks, [ match(qr{/build/$hashId$}) ], "The page links the constituent \"hash\" only to its own build.");
 };
 
 done_testing;
