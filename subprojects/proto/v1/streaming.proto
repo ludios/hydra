@@ -10,6 +10,9 @@ option java_multiple_files = true;
 option java_outer_classname = "RunnerProto";
 option java_package = "io.grpc.hydra.runner";
 
+// After a change that keeps a builder and a queue-runner from working
+// together when just one of them has the change,
+// bump `PROTO_API_VERSION` in `subprojects/crates/proto/src/lib.rs`.
 service RunnerService {
   rpc CheckVersion(VersionCheckRequest) returns (VersionCheckResponse) {}
   rpc OpenTunnel(stream BuilderRequest) returns (stream RunnerRequest) {}

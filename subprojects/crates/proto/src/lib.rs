@@ -26,7 +26,13 @@ pub use nix::store::v1::{
 
 tonic::include_proto!("runner.v1");
 
-include!(concat!(env!("OUT_DIR"), "/proto_version.rs"));
+/// The version of the protocol between the builder and the queue-runner.
+///
+/// The queue-runner turns away a builder that has a different version,
+/// so bump this only for a change that keeps a builder and a queue-runner
+/// from working together when just one of them has the change.
+/// A new field that the other side can ignore, for example, needs no bump.
+pub const PROTO_API_VERSION: &str = "1";
 
 pub const FILE_DESCRIPTOR_SET: &[u8] = tonic::include_file_descriptor_set!("streaming_descriptor");
 
